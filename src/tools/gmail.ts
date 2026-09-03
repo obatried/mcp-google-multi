@@ -64,6 +64,10 @@ function getAttachments(payload: any): GmailAttachment[] {
   return attachments;
 }
 
+function isDraftMessage(msg: any): boolean {
+  return (msg?.labelIds ?? []).includes('DRAFT');
+}
+
 function parseMessage(msg: any): GmailMessageFull {
   const headers = msg.payload?.headers ?? [];
   return {
@@ -76,6 +80,7 @@ function parseMessage(msg: any): GmailMessageFull {
     date: getHeader(headers, 'Date'),
     body: decodeBody(msg.payload),
     attachments: getAttachments(msg.payload),
+    isDraft: isDraftMessage(msg),
   };
 }
 
@@ -119,6 +124,7 @@ export function registerGmailTools(server: McpServer): void {
             from: getHeader(detail.data.payload?.headers, 'From'),
             date: getHeader(detail.data.payload?.headers, 'Date'),
             snippet: detail.data.snippet ?? '',
+            isDraft: isDraftMessage(detail.data),
           });
         }
 

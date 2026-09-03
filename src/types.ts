@@ -13,6 +13,9 @@ export interface GmailMessageHeader {
   from: string;
   date: string;
   snippet: string;
+  // An unsent draft is otherwise indistinguishable from a sent message here: its
+  // Date header is the last-edit time and it interleaves into threads like real mail.
+  isDraft: boolean;
 }
 
 export interface GmailAttachment {
@@ -31,6 +34,7 @@ export interface GmailMessageFull {
   date: string;
   body: string;
   attachments: GmailAttachment[];
+  isDraft: boolean;
 }
 
 export interface DriveFile {

@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `gmail_search`, `gmail_read` and `gmail_read_thread` now return `isDraft` on every message. Previously an unsent draft was byte-for-byte indistinguishable from a sent message in these results — `labelIds` was fetched from the API and then dropped when building the response, and a draft's `Date` header (its last-edit time) reads exactly like a send time. This caused a real incident: a reply that was only ever drafted was reported as sent, on a live client thread.
+
+## [4.2.0] — 2026-07-23
+
+### Added
+
+- `calendar_create_event` and `calendar_update_event` accept an optional `addMeet` boolean that provisions a Google Meet link via `conferenceData.createRequest` (passing `conferenceDataVersion: 1`). On create it defaults to `true` when attendees are present. Uses the existing `calendar` scope — no re-auth. Verified end-to-end against a live account (real `hangoutLink` returned).
+- `formatEvent` now surfaces the provisioned link as `meetLink` (`event.hangoutLink`).
+
 ## [4.1.0] — 2026-05-18
 
 ### Added

@@ -281,6 +281,10 @@ npm run auth -- personal   # opens browser → log in with you@gmail.com
 
 Each saves a token to `tokens/<alias>/token.json`. Tokens auto-refresh — you should only need to do this once per account.
 
+> **This only holds if the OAuth app's publishing status is "In production".** While the app is in "Testing" (Cloud Console → Google Auth Platform → Audience), Google force-expires refresh tokens every 7 days for restricted scopes (gmail/drive), so accounts silently break weekly. Keep the app published to production. In unverified production the consent screen adds an "Advanced → Go to \<app\> (unsafe)" gate — that's expected; click through it.
+>
+> **Re-auth & monitoring.** To re-auth all accounts at once (Claude-driven, browser): `node scripts/mint-prod-tokens.mjs`. A daily launchd job (`com.oba.google-multi-token-health`) checks every token and notifies + drops a `~/.claude/state/reminders/` note if one dies. The old unattended re-auth cron (`scripts/refresh-tokens.mjs`, attach-to-Chrome-over-CDP) is **deprecated** — it broke on Chrome's CDP origin checks and on Google's consent-page DOM, and is unnecessary now that tokens persist in production.
+
 ### 5. Register in Claude Code
 
 ```bash

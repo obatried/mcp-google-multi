@@ -136,9 +136,11 @@ export function registerCalendarTools(server: McpServer): void {
           .describe('Calendar ID (default: primary)'),
         allDay: z.boolean().default(false).optional()
           .describe('If true, start/end are dates (YYYY-MM-DD) not datetimes'),
+        addMeet: z.boolean().optional()
+          .describe('Add a Google Meet video link. Defaults to true when attendees are present.'),
       },
     },
-    async ({ account, summary, start, end, description, location, attendees, calendarId, allDay }) => {
+    async ({ account, summary, start, end, description, location, attendees, calendarId, allDay, addMeet }) => {
       try {
         const auth = await getClient(account as Account);
         const cal = google.calendar({ version: 'v3', auth });
@@ -159,9 +161,21 @@ export function registerCalendarTools(server: McpServer): void {
           event.attendees = attendees.split(',').map((e: string) => ({ email: e.trim() }));
         }
 
+        const wantMeet = addMeet ?? Boolean(attendees);
+        if (wantMeet) {
+          event.conferenceData = {
+            createRequest: {
+              requestId: `meet-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+              conferenceSolutionKey: { type: 'hangoutsMeet' },
+            },
+          };
+        }
+
+        // conferenceDataVersion:1 is required for Google to provision the Meet link.
         const res = await cal.events.insert({
           calendarId: calendarId ?? 'primary',
           requestBody: event,
+          conferenceDataVersion: wantMeet ? 1 : 0,
         });
 
         return {
@@ -192,9 +206,11 @@ export function registerCalendarTools(server: McpServer): void {
           .describe('Comma-separated email addresses (replaces existing attendees)'),
         calendarId: z.string().default('primary').optional()
           .describe('Calendar ID (default: primary)'),
+        addMeet: z.boolean().optional()
+          .describe('Add a Google Meet video link to the event.'),
       },
     },
-    async ({ account, eventId, summary, start, end, description, location, attendees, calendarId }) => {
+    async ({ account, eventId, summary, start, end, description, location, attendees, calendarId, addMeet }) => {
       try {
         const auth = await getClient(account as Account);
         const cal = google.calendar({ version: 'v3', auth });
@@ -222,11 +238,20 @@ export function registerCalendarTools(server: McpServer): void {
         if (attendees !== undefined) {
           patch.attendees = attendees.split(',').map((e: string) => ({ email: e.trim() }));
         }
+        if (addMeet) {
+          patch.conferenceData = {
+            createRequest: {
+              requestId: `meet-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+              conferenceSolutionKey: { type: 'hangoutsMeet' },
+            },
+          };
+        }
 
         const res = await cal.events.patch({
           calendarId: calendarId ?? 'primary',
           eventId,
           requestBody: patch,
+          conferenceDataVersion: addMeet ? 1 : 0,
         });
 
         return {
@@ -443,6 +468,7 @@ function formatEvent(event: any) {
     end: event.end?.dateTime ?? event.end?.date ?? '',
     status: event.status,
     htmlLink: event.htmlLink,
+    meetLink: event.hangoutLink ?? '',
     organizer: event.organizer?.email ?? '',
     attendees: (event.attendees ?? []).map((a: any) => ({
       email: a.email,
