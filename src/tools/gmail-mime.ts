@@ -63,6 +63,50 @@ export function normalizeBodyLineEndings(body: string): string {
 }
 
 /**
+ * HTML twin of a plain-text body. Gmail shows a text/plain-only message with
+ * hard breaks at ~75 columns, which phones re-wrap into ragged lines
+ * (Parakeet email, 2026-10-29). An HTML part reflows to the screen.
+ */
+export function plainToHtml(body: string): string {
+  const lines = body.split(/\r\n|\r|\n/).map((line) => {
+    let out = '';
+    let last = 0;
+    for (const m of line.matchAll(URL_RE)) {
+      const url = trimUrl(m[0]);
+      out += escapeText(line.slice(last, m.index));
+      out += `<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>`;
+      last = m.index + url.length;
+    }
+    return out + escapeText(line.slice(last));
+  });
+  // One source line per MIME line, or a short-lined body still trips the 998-char limit.
+  return `<div dir="ltr">${lines.join('<br>\r\n')}</div>`;
+}
+
+const URL_RE = /\bhttps?:\/\/[^\s<>"]+/gi;
+
+function trimUrl(url: string): string {
+  while (/[.,;:!?'\]")]$/.test(url)) {
+    if (url.endsWith(')') && count(url, '(') >= count(url, ')')) break;
+    url = url.slice(0, -1);
+  }
+  return url;
+}
+
+function count(s: string, ch: string): number {
+  return s.split(ch).length - 1;
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// HTML collapses runs of spaces; keep indentation and aligned columns.
+function escapeText(s: string): string {
+  return escapeHtml(s).replace(/\t/g, '    ').replace(/ {2}/g, ' &nbsp;');
+}
+
+/**
  * RFC 2046 §5.1.1 boundary token: 1-70 chars from a restricted set, no trailing space.
  * Hex output from randomBytes only emits [0-9a-f], all of which are bcharsnospace.
  */
@@ -72,6 +116,11 @@ function generateMimeBoundary(): string {
     Math.floor(Math.random() * 16).toString(16),
   ).join('');
   return `=_gm_${rand}${Date.now().toString(36)}`;
+}
+
+// RFC 5322 caps a line at 998 chars; 8bit let one long paragraph or URL break it.
+function toBase64Lines(text: string): string {
+  return Buffer.from(text, 'utf-8').toString('base64').replace(/.{76}/g, '$&\r\n').replace(/\r\n$/, '');
 }
 
 /**
@@ -87,14 +136,14 @@ export function buildMultipartAlternative(
   const parts = [
     `--${boundary}`,
     'Content-Type: text/plain; charset="UTF-8"',
-    'Content-Transfer-Encoding: 8bit',
+    'Content-Transfer-Encoding: base64',
     '',
-    normalizeBodyLineEndings(plainBody),
+    toBase64Lines(normalizeBodyLineEndings(plainBody)),
     `--${boundary}`,
     'Content-Type: text/html; charset="UTF-8"',
-    'Content-Transfer-Encoding: 8bit',
+    'Content-Transfer-Encoding: base64',
     '',
-    normalizeBodyLineEndings(htmlBody),
+    toBase64Lines(normalizeBodyLineEndings(htmlBody)),
     `--${boundary}--`,
     '',
   ];
@@ -102,4 +151,26 @@ export function buildMultipartAlternative(
     contentType: `multipart/alternative; boundary="${boundary}"`,
     body: parts.join('\r\n'),
   };
+}
+
+/** True when `id` is an RFC 5322 msg-id like `<abc@host>` (brackets optional). */
+export function isRfcMessageId(id: string): boolean {
+  return /^<?[^<>\s@]+@[^<>\s@]+>?$/.test(id.trim());
+}
+
+/**
+ * In-Reply-To / References values for a reply to a message whose own
+ * Message-ID and References headers are given. Both must be real msg-ids:
+ * a Gmail API id (e.g. `1a20fcf4bbfb0c02`) here makes the message
+ * non-compliant, and the recipient's replies can bounce with
+ * "Mail message is malformed" (RfcMessageNonCompliant).
+ */
+export function buildReplyHeaders(
+  parentMessageId: string,
+  parentReferences = '',
+): { inReplyTo: string; references: string } {
+  const id = parentMessageId.trim();
+  const inReplyTo = id.startsWith('<') ? id : `<${id}>`;
+  const refs = parentReferences.trim();
+  return { inReplyTo, references: refs ? `${refs} ${inReplyTo}` : inReplyTo };
 }

@@ -6,6 +6,8 @@ All notable changes to this project are documented here. Format follows [Keep a 
 
 ### Fixed
 
+- `gmail_send` with `replyToMessageId` now writes real RFC 5322 `In-Reply-To`/`References` headers. It used to paste the Gmail API id (e.g. `1a20fcf4bbfb0c02`) straight in, which is not a valid msg-id; a recipient's reply to one of these bounced with "Mail message is malformed" (RfcMessageNonCompliant). A Gmail id is now resolved to the original's `Message-ID` and `References`, and the reply is threaded automatically.
+- `sheets_write_range`, `sheets_append_rows` and `sheets_batch_write` no longer corrupt text that starts with `+` or `-` under the default `USER_ENTERED` mode. Sheets parsed `+18327734374 · name@gmail.com` as a formula (`#ERROR!`) and stored a bare `+15550001111` as the number `15550001111`. Plain-text cell formatting does not prevent this for API writes. Such strings are now apostrophe-prefixed before sending (negative numbers and `=` formulas untouched; `RAW` writes unchanged). Found on a CRM where 15 contact cells showed `#ERROR!`.
 - `gmail_search`, `gmail_read` and `gmail_read_thread` now return `isDraft` on every message. Previously an unsent draft was byte-for-byte indistinguishable from a sent message in these results — `labelIds` was fetched from the API and then dropped when building the response, and a draft's `Date` header (its last-edit time) reads exactly like a send time. This caused a real incident: a reply that was only ever drafted was reported as sent, on a live client thread.
 
 ## [4.2.0] — 2026-07-23

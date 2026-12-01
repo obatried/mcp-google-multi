@@ -5,7 +5,7 @@ import { ACCOUNTS } from '../accounts.js';
 import type { Account } from '../accounts.js';
 import { getClient } from '../client.js';
 import { handleGoogleApiError } from './_errors.js';
-import { buildMultipartAlternative, encodeAddressHeader, encodeHeaderValue, normalizeBodyLineEndings } from './gmail-mime.js';
+import { buildMultipartAlternative, buildReplyHeaders, encodeAddressHeader, encodeHeaderValue, isRfcMessageId, plainToHtml } from './gmail-mime.js';
 import type { GmailMessageHeader, GmailMessageFull, GmailAttachment } from '../types.js';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -207,7 +207,7 @@ export function registerGmailTools(server: McpServer): void {
           .describe('Optional HTML body. When set, sends multipart/alternative so HTML-capable clients render the rich version. Use bare tags only: <p>, <a>, <br>, <strong>, <em>, <ul><li>.'),
         cc: z.string().optional().describe('CC recipients, comma-separated'),
         replyToMessageId: z.string().optional()
-          .describe('Message ID to reply to (sets In-Reply-To and References headers)'),
+          .describe('Message to reply to: the Gmail message id from gmail_search/gmail_read, or an RFC Message-ID header value. Sets In-Reply-To and References from the original message, and threads the reply.'),
         replyToThreadId: z.string().optional()
           .describe('Thread ID to send the message in'),
       },
@@ -225,21 +225,30 @@ export function registerGmailTools(server: McpServer): void {
           'MIME-Version: 1.0',
         ];
 
-        let bodyText: string;
-        if (htmlBody) {
-          const { contentType, body: mp } = buildMultipartAlternative(body, htmlBody);
-          headers.push(`Content-Type: ${contentType}`);
-          bodyText = mp;
-        } else {
-          headers.push('Content-Type: text/plain; charset="UTF-8"');
-          headers.push('Content-Transfer-Encoding: 8bit');
-          bodyText = normalizeBodyLineEndings(body);
-        }
+        const { contentType, body: bodyText } = buildMultipartAlternative(body, htmlBody || plainToHtml(body));
+        headers.push(`Content-Type: ${contentType}`);
 
         if (cc) headers.push(`Cc: ${encodeAddressHeader(cc)}`);
+        let threadId = replyToThreadId;
         if (replyToMessageId) {
-          headers.push(`In-Reply-To: ${replyToMessageId}`);
-          headers.push(`References: ${replyToMessageId}`);
+          let parentId = replyToMessageId;
+          let parentRefs = '';
+          if (!isRfcMessageId(replyToMessageId)) {
+            // A Gmail API id is not a msg-id; look up the original's real headers.
+            const parent = await gmail.users.messages.get({
+              userId: 'me', id: replyToMessageId, format: 'metadata',
+              metadataHeaders: ['Message-ID', 'References'],
+            });
+            const ph = parent.data.payload?.headers ?? [];
+            const get = (n: string) => ph.find((x) => x.name?.toLowerCase() === n.toLowerCase())?.value ?? '';
+            parentId = get('Message-ID');
+            parentRefs = get('References');
+            if (!parentId) throw new Error(`Message ${replyToMessageId} has no Message-ID header`);
+            threadId ??= parent.data.threadId ?? undefined;
+          }
+          const { inReplyTo, references } = buildReplyHeaders(parentId, parentRefs);
+          headers.push(`In-Reply-To: ${inReplyTo}`);
+          headers.push(`References: ${references}`);
         }
 
         const rawMessage = [...headers, '', bodyText].join('\r\n');
@@ -250,8 +259,8 @@ export function registerGmailTools(server: McpServer): void {
           requestBody: { raw: encoded },
         };
 
-        if (replyToThreadId) {
-          sendParams.requestBody.threadId = replyToThreadId;
+        if (threadId) {
+          sendParams.requestBody.threadId = threadId;
         }
 
         const res = await gmail.users.messages.send(sendParams);
@@ -335,16 +344,8 @@ export function registerGmailTools(server: McpServer): void {
           'MIME-Version: 1.0',
         ];
 
-        let bodyText: string;
-        if (htmlBody) {
-          const { contentType, body: mp } = buildMultipartAlternative(body, htmlBody);
-          headers.push(`Content-Type: ${contentType}`);
-          bodyText = mp;
-        } else {
-          headers.push('Content-Type: text/plain; charset="UTF-8"');
-          headers.push('Content-Transfer-Encoding: 8bit');
-          bodyText = normalizeBodyLineEndings(body);
-        }
+        const { contentType, body: bodyText } = buildMultipartAlternative(body, htmlBody || plainToHtml(body));
+        headers.push(`Content-Type: ${contentType}`);
 
         if (cc) headers.push(`Cc: ${encodeAddressHeader(cc)}`);
 

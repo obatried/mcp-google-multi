@@ -4,6 +4,9 @@ import {
   encodeAddressHeader,
   normalizeBodyLineEndings,
   buildMultipartAlternative,
+  plainToHtml,
+  isRfcMessageId,
+  buildReplyHeaders,
 } from '../src/tools/gmail-mime.js';
 
 describe('encodeHeaderValue', () => {
@@ -200,15 +203,17 @@ describe('buildMultipartAlternative', () => {
 
   it('normalizes line endings in both parts to CRLF', () => {
     const { body } = buildMultipartAlternative('p1\np2', '<p>h1</p>\n<p>h2</p>');
-    expect(body).toContain('p1\r\np2');
-    expect(body).toContain('<p>h1</p>\r\n<p>h2</p>');
-    expect(body).not.toMatch(/[^\r]\n/);
+    const [plain, html] = decodeParts(body);
+    expect(plain).toBe('p1\r\np2');
+    expect(html).toBe('<p>h1</p>\r\n<p>h2</p>');
   });
 
-  it('uses 8bit encoding for both parts', () => {
-    const { body } = buildMultipartAlternative('plain', '<p>html</p>');
-    const occurrences = body.match(/Content-Transfer-Encoding: 8bit/g);
-    expect(occurrences).toHaveLength(2);
+  it('base64-encodes both parts so no MIME line passes 998 chars', () => {
+    const long = 'https://example.com/?t=' + 'a'.repeat(2000) + ' café ✓';
+    const { body } = buildMultipartAlternative(long, plainToHtml(long));
+    expect(body.match(/Content-Transfer-Encoding: base64/g)).toHaveLength(2);
+    expect(Math.max(...body.split('\r\n').map((l) => l.length))).toBeLessThanOrEqual(76);
+    expect(decodeParts(body)[0]).toBe(long);
   });
 
   it('produces a unique boundary per call', () => {
@@ -223,3 +228,87 @@ function decodeEncodedWord(encoded: string): string {
   if (!m) throw new Error(`Not a base64 encoded-word: ${encoded}`);
   return Buffer.from(m[1], 'base64').toString('utf-8');
 }
+
+describe('plainToHtml', () => {
+  it('keeps line breaks as <br>, one source line per MIME line', () => {
+    expect(plainToHtml('Hey Denny,\n\nLine one\nLine two')).toBe(
+      '<div dir="ltr">Hey Denny,<br>\r\n<br>\r\nLine one<br>\r\nLine two</div>',
+    );
+  });
+
+  it('never builds a MIME line longer than its longest source line plus markup', () => {
+    const html = plainToHtml(('x'.repeat(70) + '\n').repeat(20));
+    expect(Math.max(...html.split('\r\n').map((l) => l.length))).toBeLessThan(100);
+  });
+
+  it('normalizes CRLF and bare CR', () => {
+    expect(plainToHtml('a\r\nb\rc')).toBe('<div dir="ltr">a<br>\r\nb<br>\r\nc</div>');
+  });
+
+  it('escapes markup so body text never renders as HTML', () => {
+    expect(plainToHtml('<b>x</b> & "y"')).toBe(
+      '<div dir="ltr">&lt;b&gt;x&lt;/b&gt; &amp; &quot;y&quot;</div>',
+    );
+  });
+
+  it('links bare URLs without swallowing trailing punctuation', () => {
+    expect(plainToHtml('Book: https://cal.com/oba11/chat.')).toBe(
+      '<div dir="ltr">Book: <a href="https://cal.com/oba11/chat">https://cal.com/oba11/chat</a>.</div>',
+    );
+  });
+
+  it('escapes & inside a linked URL', () => {
+    expect(plainToHtml('https://x.com/a?b=1&c=2')).toBe(
+      '<div dir="ltr"><a href="https://x.com/a?b=1&amp;c=2">https://x.com/a?b=1&amp;c=2</a></div>',
+    );
+  });
+
+  it('links URLs wrapped in angle brackets or quotes', () => {
+    expect(plainToHtml('<https://e.com/p> "https://e.com/q"')).toBe(
+      '<div dir="ltr">&lt;<a href="https://e.com/p">https://e.com/p</a>&gt; &quot;<a href="https://e.com/q">https://e.com/q</a>&quot;</div>',
+    );
+  });
+
+  it('keeps balanced parens in a URL, drops an unbalanced closing one', () => {
+    expect(plainToHtml('(see https://w.org/F_(m))')).toBe(
+      '<div dir="ltr">(see <a href="https://w.org/F_(m)">https://w.org/F_(m)</a>)</div>',
+    );
+  });
+
+  it('links uppercase schemes', () => {
+    expect(plainToHtml('HTTPS://E.COM')).toBe('<div dir="ltr"><a href="HTTPS://E.COM">HTTPS://E.COM</a></div>');
+  });
+
+  it('preserves indentation and aligned columns', () => {
+    expect(plainToHtml('    - Child\nName  100')).toBe(
+      '<div dir="ltr"> &nbsp; &nbsp;- Child<br>\r\nName &nbsp;100</div>',
+    );
+  });
+});
+
+function decodeParts(body: string): string[] {
+  return body
+    .split(/\r\n--[^\r\n]+/)
+    .map((chunk) => chunk.split('\r\n\r\n')[1])
+    .filter((b): b is string => !!b && /^[A-Za-z0-9+/=\r\n]+$/.test(b))
+    .map((b) => Buffer.from(b.replace(/\r\n/g, ''), 'base64').toString('utf-8'));
+}
+
+describe('isRfcMessageId', () => {
+  it('rejects a Gmail API id', () => {
+    expect(isRfcMessageId('1a20fcf4bbfb0c02')).toBe(false);
+  });
+  it('accepts bracketed and bare msg-ids', () => {
+    expect(isRfcMessageId('<CALDNfYs=vGg@mail.gmail.com>')).toBe(true);
+    expect(isRfcMessageId('CALDNfYs=vGg@mail.gmail.com')).toBe(true);
+  });
+});
+
+describe('buildReplyHeaders', () => {
+  it('brackets a bare msg-id and uses it alone when there are no references', () => {
+    expect(buildReplyHeaders('abc@x.com')).toEqual({ inReplyTo: '<abc@x.com>', references: '<abc@x.com>' });
+  });
+  it('appends the parent id to the parent references', () => {
+    expect(buildReplyHeaders('<b@x.com>', '<a@x.com>')).toEqual({ inReplyTo: '<b@x.com>', references: '<a@x.com> <b@x.com>' });
+  });
+});

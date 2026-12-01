@@ -142,7 +142,7 @@ export function registerSheetsTools(server: McpServer): void {
           spreadsheetId,
           range,
           valueInputOption: valueInputOption ?? 'USER_ENTERED',
-          requestBody: { values },
+          requestBody: { values: valueInputOption === 'RAW' ? values : escapeLeadingSign(values) },
         });
         return {
           content: [{ type: 'text' as const, text: JSON.stringify({
@@ -180,7 +180,7 @@ export function registerSheetsTools(server: McpServer): void {
           range,
           valueInputOption: valueInputOption ?? 'USER_ENTERED',
           insertDataOption: 'INSERT_ROWS',
-          requestBody: { values },
+          requestBody: { values: valueInputOption === 'RAW' ? values : escapeLeadingSign(values) },
         });
         return {
           content: [{ type: 'text' as const, text: JSON.stringify({
@@ -284,7 +284,7 @@ export function registerSheetsTools(server: McpServer): void {
           spreadsheetId,
           requestBody: {
             valueInputOption: valueInputOption ?? 'USER_ENTERED',
-            data,
+            data: valueInputOption === 'RAW' ? data : data.map((d) => ({ ...d, values: escapeLeadingSign(d.values) })),
           },
         });
         return {
@@ -1291,6 +1291,17 @@ export function buildCellFormat(input: {
   }
 
   return { format, fields: fields.join(',') };
+}
+
+// USER_ENTERED parses a leading "+" or "-" as a formula (#ERROR! on "+1832... · email")
+// and strips "+" from bare phone numbers; the apostrophe forces text, as typing it in the UI does.
+export function escapeLeadingSign(values: any[][]): any[][] {
+  return values.map((row) => row.map((v) => {
+    if (typeof v !== 'string') return v;
+    if (v.startsWith('+')) return `'${v}`;
+    if (v.startsWith('-') && Number.isNaN(Number(v))) return `'${v}`;
+    return v;
+  }));
 }
 
 function handleSheetsError(error: any, account: Account) {
