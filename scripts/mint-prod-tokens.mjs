@@ -37,8 +37,11 @@ function parseAccounts() {
 }
 
 // ONLY=alias1,alias2 mints just those accounts.
-const only = (process.env.ONLY ?? '').split(',').filter(Boolean);
-const accounts = parseAccounts().filter(a => !only.length || only.includes(a.alias));
+const only = (process.env.ONLY ?? '').split(',').map(s => s.trim()).filter(Boolean);
+const all = parseAccounts();
+const unknown = only.filter(o => !all.some(a => a.alias === o));
+if (unknown.length) { console.error(`ONLY names unknown aliases: ${unknown.join(', ')}`); process.exit(1); }
+const accounts = all.filter(a => !only.length || only.includes(a.alias));
 const byState = new Map();
 for (const a of accounts) {
   const oauth = new google.auth.OAuth2(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, REDIRECT);
