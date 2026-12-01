@@ -36,7 +36,9 @@ function parseAccounts() {
   });
 }
 
-const accounts = parseAccounts();
+// ONLY=alias1,alias2 mints just those accounts.
+const only = (process.env.ONLY ?? '').split(',').filter(Boolean);
+const accounts = parseAccounts().filter(a => !only.length || only.includes(a.alias));
 const byState = new Map();
 for (const a of accounts) {
   const oauth = new google.auth.OAuth2(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, REDIRECT);
