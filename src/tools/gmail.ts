@@ -871,9 +871,9 @@ export function registerGmailSettingsTools(server: McpServer): void {
     },
     async ({ account, from, to, subject, query, negatedQuery, hasAttachment, addLabelIds, removeLabelIds, forward }) => {
       try {
-        if (!from && !to && !subject && !query && !negatedQuery && hasAttachment === undefined) {
+        if (!from && !to && !subject && !query && !negatedQuery && !hasAttachment) {
           return {
-            content: [{ type: 'text' as const, text: JSON.stringify({ error: 'Give at least one criterion (from, to, subject, query, negatedQuery, hasAttachment)' }) }],
+            content: [{ type: 'text' as const, text: JSON.stringify({ error: 'Give at least one criterion (from, to, subject, query, negatedQuery, hasAttachment: true)' }) }],
             isError: true as const,
           };
         }
