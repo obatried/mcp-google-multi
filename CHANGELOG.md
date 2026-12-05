@@ -2,6 +2,8 @@
 
 All notable changes to this project are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+> Upstream (bakissation) froze its CHANGELOG at its v4.2.0 and publishes later notes as [GitHub Releases](https://github.com/bakissation/mcp-google-multi/releases). This fork keeps its own entries here; upstream entries merged in are marked _(upstream)_.
+
 ## [Unreleased]
 
 ### Added
@@ -11,6 +13,10 @@ All notable changes to this project are documented here. Format follows [Keep a 
 - Apps Script tools (ops): `script_get_content`, `script_update_content`, `script_create_version`, `script_list_deployments`, `script_create_deployment`, `script_update_deployment`.
 - Gmail settings: `gmail_list_filters` and `gmail_get_forwarding` (always on; `gmail.modify` already allows these reads), `gmail_create_filter` and `gmail_delete_filter` (ops).
 - `scripts/mint-prod-tokens.mjs` takes `BUNDLES=ops` to add optional bundles for that run only, and now reads scopes from `dist/auth.js` instead of a copied list (run `npm run build` first).
+
+### Merged from upstream
+
+- `drive_upload` / `drive_update` `convertTo` (native Workspace import), `alertcenter` optional bundle (Alert Center moved out of `ADMIN_SCOPES`), semantic-release CI, vitest 3.
 
 ### Re-auth note
 
@@ -29,6 +35,30 @@ All notable changes to this project are documented here. Format follows [Keep a 
 
 - `calendar_create_event` and `calendar_update_event` accept an optional `addMeet` boolean that provisions a Google Meet link via `conferenceData.createRequest` (passing `conferenceDataVersion: 1`). On create it defaults to `true` when attendees are present. Uses the existing `calendar` scope — no re-auth. Verified end-to-end against a live account (real `hangoutLink` returned).
 - `formatEvent` now surfaces the provisioned link as `meetLink` (`event.hangoutLink`).
+
+## [4.2.0] — 2026-05-20 _(upstream)_
+
+### Added
+
+- `drive_upload` gains an optional `convertTo` parameter. When set to a `application/vnd.google-apps.*` type, Drive converts the upload on import — so you can upload Markdown/HTML/DOCX/TXT and get a native, editable Google Doc/Sheet/Slides/Drawing instead of a stored raw file. Backward compatible: omitting `convertTo` keeps the previous store-as-is behaviour. (#6)
+
+## [4.1.0] — 2026-05-20 _(upstream)_
+
+> **Re-authenticate accounts listed in `GOOGLE_ADMIN_ACCOUNTS`.** The admin scope set shrank — `apps.alerts` is no longer requested by the admin bundle. Re-run `npm run auth -- <alias>` so the token drops it cleanly.
+
+### Fixed
+
+- **Admin consent no longer blocked by Alert Center.** `apps.alerts` was hardcoded into the user-OAuth admin bundle (`ADMIN_SCOPES`), but Google does not grant that scope through the interactive user-consent flow — it requires a service account with domain-wide delegation. Any account in `GOOGLE_ADMIN_ACCOUNTS` therefore failed the *entire* admin consent with `Error 400: invalid_scope` / "Some requested scopes cannot be shown", taking the working Admin SDK Directory + Reports tools down with it.
+
+### Changed
+
+- `apps.alerts` moved out of `ADMIN_SCOPES` into a new `alertcenter` key in `OPTIONAL_SCOPE_BUNDLES`.
+- The two Alert Center tools (`alertcenter_alerts_list`, `alertcenter_alert_get`) now register via `registerAlertCenterTools` behind `GOOGLE_OPTIONAL_SCOPES=alertcenter`, decoupled from the admin bundle. The admin bundle is now 6 tools (Reports + Directory); Alert Center is its own 2-tool optional bundle.
+- Added `handleAlertCenterError` with a hint explaining the service-account / domain-wide-delegation requirement.
+
+### Known limitation
+
+- The `alertcenter` bundle is declared-but-non-functional under user OAuth: enabling it requests the scope and registers the tools, but the Alert Center API rejects user-consent tokens. Full support needs a service-account + domain-wide-delegation auth path (tracked in the linked issue).
 
 ## [4.1.0] — 2026-05-18
 

@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import './accounts.js';
 
 import { readFileSync } from 'node:fs';
@@ -16,7 +17,7 @@ import { registerTasksTools } from './tools/tasks.js';
 import { registerMeetTools } from './tools/meet.js';
 import { registerFormsTools } from './tools/forms.js';
 import { registerChatTools } from './tools/chat.js';
-import { registerAdminTools } from './tools/admin.js';
+import { registerAdminTools, registerAlertCenterTools } from './tools/admin.js';
 import { registerAnalyticsTools } from './tools/analytics.js';
 import { registerAppsScriptTools } from './tools/appsscript.js';
 import { getOptionalBundles, getAdminAccounts } from './auth.js';
@@ -53,6 +54,7 @@ async function main() {
     registerAppsScriptTools(server);
     registerGmailSettingsTools(server);
   }
+  if (optional.has('alertcenter')) registerAlertCenterTools(server);
   if (getAdminAccounts().length > 0) registerAdminTools(server);
 
   const transport = new StdioServerTransport();
