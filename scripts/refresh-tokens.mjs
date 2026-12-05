@@ -58,7 +58,7 @@ function parseAccounts() {
   });
 }
 
-async function tryClick(page, locator, timeoutMs, label) {
+async function tryClick(page, locator, timeoutMs, _label) {
   try {
     await locator.waitFor({ state: 'visible', timeout: timeoutMs });
     await locator.click({ timeout: 2000 });
@@ -151,7 +151,7 @@ async function refreshAccount(browser, alias, email) {
     await fs.writeFile(tokenPath, JSON.stringify(tokens, null, 2), { mode: 0o600 });
     return { ok: true };
   } finally {
-    if (page) { try { await page.close(); } catch {} }
+    if (page) { try { await page.close(); } catch { /* page may already be gone */ } }
     server.close();
   }
 }
@@ -179,7 +179,7 @@ async function main() {
       log(`FAIL ${alias.padEnd(12)} ${email} — ${e.message}`);
     }
   }
-  try { await browser.close(); } catch {}
+  try { await browser.close(); } catch { /* browser may already be gone */ }
   process.exit(failures > 0 ? 1 : 0);
 }
 
