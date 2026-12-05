@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // One-off: mint fresh (production, long-lived) refresh tokens for all accounts.
+// Needs `npm run build` first (reads scopes from dist/auth.js).
 // Starts a callback server on :4242. The OAuth consent flow is driven externally
 // (by Claude via chrome-devtools against the user's logged-in Chrome). As each
 // code arrives, exchange + write tokens/<alias>/token.json. Exits when all done.
@@ -9,25 +10,20 @@ import { URL } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import dotenv from 'dotenv';
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 dotenv.config({ path: path.join(PROJECT_ROOT, '.env'), quiet: true });
 
 const REDIRECT = 'http://localhost:4242/oauth2callback';
-const SCOPES = [
-  'https://www.googleapis.com/auth/gmail.modify',
-  'https://www.googleapis.com/auth/gmail.send',
-  'https://www.googleapis.com/auth/drive',
-  'https://www.googleapis.com/auth/calendar',
-  'https://www.googleapis.com/auth/spreadsheets',
-  'https://www.googleapis.com/auth/documents',
-  'https://www.googleapis.com/auth/contacts',
-  'https://www.googleapis.com/auth/webmasters',
-  'https://www.googleapis.com/auth/tasks',
-  'https://www.googleapis.com/auth/meetings.space.readonly',
-];
+const { BASE_SCOPES, OPTIONAL_SCOPE_BUNDLES } = await import(pathToFileURL(path.join(PROJECT_ROOT, 'dist', 'auth.js')).href);
+// BUNDLES=ops adds optional scope bundles to this run only, so one account can get a bundle
+// without every later re-mint of other accounts requesting it.
+const bundles = (process.env.BUNDLES ?? '').split(',').map(s => s.trim()).filter(Boolean);
+const badBundles = bundles.filter(b => !(b in OPTIONAL_SCOPE_BUNDLES));
+if (badBundles.length) { console.error(`BUNDLES names unknown bundles: ${badBundles.join(', ')}`); process.exit(1); }
+const SCOPES = [...new Set([...BASE_SCOPES, ...bundles.flatMap(b => OPTIONAL_SCOPE_BUNDLES[b])])];
 
 function parseAccounts() {
   return (process.env.GOOGLE_ACCOUNTS ?? '').split(',').map(s => s.trim()).filter(Boolean).map(entry => {
