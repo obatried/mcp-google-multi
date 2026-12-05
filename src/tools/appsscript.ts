@@ -54,9 +54,10 @@ export function registerAppsScriptTools(server: McpServer): void {
           }))
           .min(1)
           .describe('Complete file set for the project'),
+        allowDelete: z.boolean().optional().describe('Set true only to deliberately delete files that exist in HEAD but are left out of files'),
       },
     },
-    async ({ account, scriptId, files }) => {
+    async ({ account, scriptId, files, allowDelete }) => {
       try {
         if (!files.some(f => f.name === 'appsscript' && f.type === 'JSON')) {
           return {
@@ -66,6 +67,17 @@ export function registerAppsScriptTools(server: McpServer): void {
         }
         const auth = await getClient(account as Account);
         const script = google.script({ version: 'v1', auth });
+        if (!allowDelete) {
+          const head = await script.projects.getContent({ scriptId });
+          const keep = new Set(files.map(f => f.name));
+          const dropped = (head.data.files ?? []).map(f => f.name).filter(n => n && !keep.has(n));
+          if (dropped.length) {
+            return {
+              content: [{ type: 'text' as const, text: JSON.stringify({ error: `these HEAD files are missing from files and would be deleted: ${dropped.join(', ')}. Include them, or pass allowDelete: true to delete them.` }) }],
+              isError: true as const,
+            };
+          }
+        }
         const res = await script.projects.updateContent({ scriptId, requestBody: { files } });
         const summary = (res.data.files ?? []).map(f => ({ name: f.name, type: f.type, bytes: f.source?.length ?? 0, updateTime: f.updateTime }));
         return {

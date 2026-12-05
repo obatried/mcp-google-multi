@@ -19,7 +19,8 @@ dotenv.config({ path: path.join(PROJECT_ROOT, '.env'), quiet: true });
 const REDIRECT = 'http://localhost:4242/oauth2callback';
 const { BASE_SCOPES, OPTIONAL_SCOPE_BUNDLES } = await import(pathToFileURL(path.join(PROJECT_ROOT, 'dist', 'auth.js')).href);
 // BUNDLES=ops adds optional scope bundles to this run only, so one account can get a bundle
-// without every later re-mint of other accounts requesting it.
+// without every later re-mint of other accounts requesting it. include_granted_scopes keeps
+// scopes an account already granted (e.g. ops), so a later re-mint without BUNDLES doesn't drop them.
 const bundles = (process.env.BUNDLES ?? '').split(',').map(s => s.trim()).filter(Boolean);
 const badBundles = bundles.filter(b => !(b in OPTIONAL_SCOPE_BUNDLES));
 if (badBundles.length) { console.error(`BUNDLES names unknown bundles: ${badBundles.join(', ')}`); process.exit(1); }
@@ -42,7 +43,7 @@ const byState = new Map();
 for (const a of accounts) {
   const oauth = new google.auth.OAuth2(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, REDIRECT);
   const state = randomBytes(16).toString('hex');
-  const url = oauth.generateAuthUrl({ access_type: 'offline', prompt: 'consent select_account', scope: SCOPES, login_hint: a.email, state });
+  const url = oauth.generateAuthUrl({ access_type: 'offline', prompt: 'consent select_account', scope: SCOPES, include_granted_scopes: true, login_hint: a.email, state });
   byState.set(state, { ...a, oauth });
   console.log(`URL ${a.alias} ${a.email} ${url}`);
 }
