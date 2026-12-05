@@ -1,19 +1,19 @@
 # mcp-google-multi
 
-A local [MCP](https://modelcontextprotocol.io) server that gives Claude Code (and any MCP client) access to **Gmail**, **Google Drive**, **Google Calendar**, **Google Sheets**, **Google Docs**, **Google Contacts**, **Google Search Console**, **Google Tasks**, **Google Meet**, and optionally **Google Forms**, **Google Chat**, and **Google Workspace Admin** APIs across multiple Google accounts simultaneously.
+A local [MCP](https://modelcontextprotocol.io) server that gives Claude Code (and any MCP client) access to **Gmail**, **Google Drive**, **Google Calendar**, **Google Sheets**, **Google Docs**, **Google Contacts**, **Google Search Console**, **Google Tasks**, **Google Meet**, and optionally **Google Analytics 4**, **Apps Script**, **Google Forms**, **Google Chat**, and **Google Workspace Admin** APIs across multiple Google accounts simultaneously.
 
 ## Features
 
 - **Multi-account** — manage any number of Google accounts from a single server
-- **175 tools** across 12 Google services
-- **Tiered OAuth scopes** — base scopes always granted; Forms/Chat are opt-in; Admin scopes are per-account opt-in with a separate safety flag for destructive writes
+- **188 tools** across 14 Google services
+- **Tiered OAuth scopes** — base scopes always granted; Forms/Chat/Ops (GA4, Apps Script, Gmail filter writes) are opt-in; Admin scopes are per-account opt-in with a separate safety flag for destructive writes
 - **Config-driven accounts** — defined in `.env`, no code changes needed
 - **Auto-refresh** — OAuth tokens refresh transparently and persist to disk
 - **Stdio transport** — runs as a local subprocess, no hosting needed
 
 ## Tools
 
-### Gmail (21 tools)
+### Gmail (23 tools, +2 with the ops bundle)
 
 | Tool | Description |
 |------|-------------|
@@ -37,7 +37,11 @@ A local [MCP](https://modelcontextprotocol.io) server that gives Claude Code (an
 | `gmail_get_profile` | Get account email, message count, history ID |
 | `gmail_list_history` | Get mailbox changes since a history ID |
 | `gmail_get_vacation` | Read vacation responder settings |
-| `gmail_set_vacation` | Enable/disable vacation responder |
+| `gmail_set_vacation` | Enable/disable vacation responder (needs `gmail.settings.basic`, from the ops bundle) |
+| `gmail_list_filters` | List filters (criteria, actions, id) |
+| `gmail_get_forwarding` | Auto-forwarding setting + forwarding addresses |
+| `gmail_create_filter` | Create a filter (ops bundle) |
+| `gmail_delete_filter` | Delete a filter (ops bundle) |
 
 ### Google Drive (35 tools)
 
@@ -203,6 +207,23 @@ Enable with `GOOGLE_OPTIONAL_SCOPES=chat` in `.env` (combine: `GOOGLE_OPTIONAL_S
 | `chat_messages_create` | Send text or Card v2 |
 | `chat_messages_list` | List messages with filter / orderBy |
 
+### Ops bundle: GA4, Apps Script, Gmail filter writes (13 tools, optional bundle)
+
+Enable with `GOOGLE_OPTIONAL_SCOPES=ops` in `.env` (combine: `forms,chat,ops`). Scopes: `analytics.readonly`, `analytics.edit`, `script.projects`, `script.deployments`, `gmail.settings.basic`. Grant them only to the accounts that need them: `BUNDLES=ops ONLY=<alias> node scripts/mint-prod-tokens.mjs`. Accounts without the grant get a 403 with a hint. Apps Script also needs the user's own toggle at https://script.google.com/home/usersettings.
+
+| Tool | Description |
+|------|-------------|
+| `analytics_account_summaries` | GA4 accounts and their properties |
+| `analytics_run_report` | Dimensions x metrics over a date range (optional comparison range, filters, sort); rows keyed by field name |
+| `analytics_run_realtime_report` | Realtime (last 30 min) report |
+| `script_get_content` | All files of a script project (HEAD or a version) |
+| `script_update_content` | Replace the project's file set (like saving in the editor) |
+| `script_create_version` | Snapshot HEAD as a numbered version |
+| `script_list_deployments` | Deployments, served versions, /exec URLs |
+| `script_create_deployment` | New deployment (new id + URL) |
+| `script_update_deployment` | Point an existing deployment at a new version (same URL) |
+| `gmail_create_filter` / `gmail_delete_filter` | Filter writes (listed under Gmail) |
+
 ### Google Workspace Admin (8 tools, admin bundle) — _new in v4_
 
 Enable per-account with `GOOGLE_ADMIN_ACCOUNTS=alias1,alias2` in `.env`. Requires the account to be a Workspace super-admin. Personal `@gmail.com` accounts will 403 — never list them here. Destructive writes additionally require `GOOGLE_ALLOW_ADMIN_WRITES=true`.
@@ -231,7 +252,7 @@ Every tool accepts an `account` parameter matching one of your configured aliase
 2. Create or select a project.
 3. Enable the APIs you intend to use:
    - **Always required:** [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com), [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com), [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com), [Google Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com), [Google Docs API](https://console.cloud.google.com/apis/library/docs.googleapis.com), [People API](https://console.cloud.google.com/apis/library/people.googleapis.com), [Search Console API](https://console.cloud.google.com/apis/library/searchconsole.googleapis.com), [Google Tasks API](https://console.cloud.google.com/apis/library/tasks.googleapis.com), [Google Meet API](https://console.cloud.google.com/apis/library/meet.googleapis.com).
-   - **Optional bundles (only if you enable them):** [Google Forms API](https://console.cloud.google.com/apis/library/forms.googleapis.com), [Google Chat API](https://console.cloud.google.com/apis/library/chat.googleapis.com).
+   - **Optional bundles (only if you enable them):** [Google Forms API](https://console.cloud.google.com/apis/library/forms.googleapis.com), [Google Chat API](https://console.cloud.google.com/apis/library/chat.googleapis.com); ops: [Google Analytics Data API](https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com), [Google Analytics Admin API](https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com), [Apps Script API](https://console.cloud.google.com/apis/library/script.googleapis.com).
    - **Admin bundle (only if you set `GOOGLE_ADMIN_ACCOUNTS`):** [Admin SDK API](https://console.cloud.google.com/apis/library/admin.googleapis.com), [Alert Center API](https://console.cloud.google.com/apis/library/alertcenter.googleapis.com).
 4. Go to **APIs & Services → Credentials → Create Credentials → OAuth 2.0 Client ID**.
 5. Application type: **Desktop app**.
@@ -256,8 +277,8 @@ GOOGLE_CLIENT_SECRET=your_client_secret_here
 # Define your accounts as alias:email pairs (comma-separated)
 GOOGLE_ACCOUNTS=work:you@company.com,personal:you@gmail.com
 
-# Optional (v4): enable Forms and/or Chat tool bundles
-# GOOGLE_OPTIONAL_SCOPES=forms,chat
+# Optional: enable Forms, Chat and/or Ops (GA4 + Apps Script + Gmail filter writes) tool bundles
+# GOOGLE_OPTIONAL_SCOPES=forms,chat,ops
 
 # Optional (v4): grant Workspace admin scopes to specific accounts
 # GOOGLE_ADMIN_ACCOUNTS=work

@@ -4,6 +4,19 @@ All notable changes to this project are documented here. Format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+- Optional `ops` scope bundle (`GOOGLE_OPTIONAL_SCOPES=ops`): `analytics.readonly`, `analytics.edit`, `script.projects`, `script.deployments`, `gmail.settings.basic`. Not in `BASE_SCOPES`, so no account loses anything and nothing needs re-auth unless you want the bundle on it.
+- GA4 tools (ops): `analytics_account_summaries`, `analytics_run_report`, `analytics_run_realtime_report`. Report rows come back as objects keyed by dimension/metric name (`flattenReport`, unit-tested).
+- Apps Script tools (ops): `script_get_content`, `script_update_content`, `script_create_version`, `script_list_deployments`, `script_create_deployment`, `script_update_deployment`.
+- Gmail settings: `gmail_list_filters` and `gmail_get_forwarding` (always on; `gmail.modify` already allows these reads), `gmail_create_filter` and `gmail_delete_filter` (ops).
+- `scripts/mint-prod-tokens.mjs` takes `BUNDLES=ops` to add optional bundles for that run only, and now reads scopes from `dist/auth.js` instead of a copied list (run `npm run build` first).
+
+### Re-auth note
+
+- To use the ops tools on an account: `npm run build`, then `BUNDLES=ops ONLY=<alias> node scripts/mint-prod-tokens.mjs` and drive the consent. A later re-mint of that account WITHOUT `BUNDLES=ops` drops the bundle again.
+- Enable in the OAuth client's Cloud project: Google Analytics Data API, Google Analytics Admin API, Apps Script API. Apps Script additionally needs each user's toggle at https://script.google.com/home/usersettings.
+
 ### Fixed
 
 - `gmail_send` with `replyToMessageId` now writes real RFC 5322 `In-Reply-To`/`References` headers. It used to paste the Gmail API id (e.g. `1a20fcf4bbfb0c02`) straight in, which is not a valid msg-id; a recipient's reply to one of these bounced with "Mail message is malformed" (RfcMessageNonCompliant). A Gmail id is now resolved to the original's `Message-ID` and `References`, and the reply is threaded automatically.
