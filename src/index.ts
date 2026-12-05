@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { registerGmailTools } from './tools/gmail.js';
+import { registerGmailTools, registerGmailSettingsTools } from './tools/gmail.js';
 import { registerDriveTools } from './tools/drive.js';
 import { registerCalendarTools } from './tools/calendar.js';
 import { registerSheetsTools } from './tools/sheets.js';
@@ -51,6 +51,7 @@ async function main() {
   if (optional.has('ops')) {
     registerAnalyticsTools(server);
     registerAppsScriptTools(server);
+    registerGmailSettingsTools(server);
   }
   if (getAdminAccounts().length > 0) registerAdminTools(server);
 

@@ -793,8 +793,142 @@ export function registerGmailTools(server: McpServer): void {
       }
     },
   );
+
+  // ─── Settings reads (gmail.modify is enough) ─────────────
+
+  server.registerTool(
+    'gmail_list_filters',
+    {
+      description: 'List the Gmail filters on an account (criteria + actions + filter id). Use to read back filters or find one to delete.',
+      inputSchema: {
+        account: accountEnum.describe('Google account alias'),
+      },
+    },
+    async ({ account }) => {
+      try {
+        const auth = await getClient(account as Account);
+        const gmail = google.gmail({ version: 'v1', auth });
+        const res = await gmail.users.settings.filters.list({ userId: 'me' });
+        return {
+          content: [{ type: 'text' as const, text: JSON.stringify(res.data.filter ?? [], null, 2) }],
+        };
+      } catch (error: any) {
+        return handleGmailError(error, account as Account);
+      }
+    },
+  );
+
+  server.registerTool(
+    'gmail_get_forwarding',
+    {
+      description: 'Read Gmail forwarding: the auto-forwarding setting (on/off, target, what happens to the original) and every verified or pending forwarding address.',
+      inputSchema: {
+        account: accountEnum.describe('Google account alias'),
+      },
+    },
+    async ({ account }) => {
+      try {
+        const auth = await getClient(account as Account);
+        const gmail = google.gmail({ version: 'v1', auth });
+        const [autoForwarding, addresses] = await Promise.all([
+          gmail.users.settings.getAutoForwarding({ userId: 'me' }),
+          gmail.users.settings.forwardingAddresses.list({ userId: 'me' }),
+        ]);
+        return {
+          content: [{
+            type: 'text' as const,
+            text: JSON.stringify({
+              autoForwarding: autoForwarding.data,
+              forwardingAddresses: addresses.data.forwardingAddresses ?? [],
+            }, null, 2),
+          }],
+        };
+      } catch (error: any) {
+        return handleGmailError(error, account as Account);
+      }
+    },
+  );
+}
+
+/** Filter writes need gmail.settings.basic, which lives in the optional "ops" bundle. */
+export function registerGmailSettingsTools(server: McpServer): void {
+  server.registerTool(
+    'gmail_create_filter',
+    {
+      description: 'Create a Gmail filter: messages matching the criteria get the actions applied on arrival (does not touch existing mail; use gmail_search + gmail_batch_modify for that). Returns the new filter id.',
+      inputSchema: {
+        account: accountEnum.describe('Google account alias'),
+        from: z.string().optional().describe('Sender match, e.g. "news@site.com" or "site.com"'),
+        to: z.string().optional().describe('Recipient match'),
+        subject: z.string().optional().describe('Subject match'),
+        query: z.string().optional().describe('Gmail search query the message must match, e.g. "list:(foo.substack.com)"'),
+        negatedQuery: z.string().optional().describe('Gmail search query the message must NOT match'),
+        hasAttachment: z.boolean().optional().describe('Only messages with attachments'),
+        addLabelIds: z.array(z.string()).optional().describe('Label ids to add (from gmail_list_labels), e.g. a custom label or STARRED'),
+        removeLabelIds: z.array(z.string()).optional().describe('Label ids to remove, e.g. ["INBOX"] to skip the inbox, ["UNREAD"] to mark read'),
+        forward: z.string().optional().describe('Forward to this address (must already be a verified forwarding address)'),
+      },
+    },
+    async ({ account, from, to, subject, query, negatedQuery, hasAttachment, addLabelIds, removeLabelIds, forward }) => {
+      try {
+        if (!from && !to && !subject && !query && !negatedQuery && hasAttachment === undefined) {
+          return {
+            content: [{ type: 'text' as const, text: JSON.stringify({ error: 'Give at least one criterion (from, to, subject, query, negatedQuery, hasAttachment)' }) }],
+            isError: true as const,
+          };
+        }
+        if (!addLabelIds?.length && !removeLabelIds?.length && !forward) {
+          return {
+            content: [{ type: 'text' as const, text: JSON.stringify({ error: 'Give at least one action (addLabelIds, removeLabelIds, forward)' }) }],
+            isError: true as const,
+          };
+        }
+        const auth = await getClient(account as Account);
+        const gmail = google.gmail({ version: 'v1', auth });
+        const res = await gmail.users.settings.filters.create({
+          userId: 'me',
+          requestBody: {
+            criteria: { from, to, subject, query, negatedQuery, hasAttachment },
+            action: { addLabelIds, removeLabelIds, forward },
+          },
+        });
+        return {
+          content: [{ type: 'text' as const, text: JSON.stringify(res.data, null, 2) }],
+        };
+      } catch (error: any) {
+        return handleGmailSettingsError(error, account as Account);
+      }
+    },
+  );
+
+  server.registerTool(
+    'gmail_delete_filter',
+    {
+      description: 'Delete a Gmail filter by id (from gmail_list_filters or gmail_create_filter). Mail it already moved stays where it is.',
+      inputSchema: {
+        account: accountEnum.describe('Google account alias'),
+        filterId: z.string().describe('Filter id'),
+      },
+    },
+    async ({ account, filterId }) => {
+      try {
+        const auth = await getClient(account as Account);
+        const gmail = google.gmail({ version: 'v1', auth });
+        await gmail.users.settings.filters.delete({ userId: 'me', id: filterId });
+        return {
+          content: [{ type: 'text' as const, text: JSON.stringify({ success: true, deleted: filterId }, null, 2) }],
+        };
+      } catch (error: any) {
+        return handleGmailSettingsError(error, account as Account);
+      }
+    },
+  );
 }
 
 function handleGmailError(error: any, account: Account) {
   return handleGoogleApiError(error, account);
+}
+
+function handleGmailSettingsError(error: any, account: Account) {
+  return handleGoogleApiError(error, account, 'Gmail filter writes need gmail.settings.basic from the optional "ops" scope bundle on this account (GOOGLE_OPTIONAL_SCOPES=ops, then re-consent it with BUNDLES=ops ONLY=<alias> node scripts/mint-prod-tokens.mjs).');
 }
