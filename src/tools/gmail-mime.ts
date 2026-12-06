@@ -42,8 +42,14 @@ export function encodeHeaderValue(value: string): string {
  */
 /** From header value: "Name <addr>" when a display name is set, else the bare address. */
 export function fromHeader(email: string, name?: string): string {
-  const n = (name ?? '').trim();
-  return n ? encodeAddressHeader(`${n} <${email}>`) : email;
+  const addr = email.replace(/[\r\n]/g, '').trim();
+  const n = (name ?? '').replace(/[\r\n<>]/g, '').trim();
+  if (!n) return addr;
+  // RFC 5322: an ASCII name with specials (. , ( ) : " etc.) must be a quoted-string.
+  // eslint-disable-next-line no-control-regex
+  const ascii = /^[\x00-\x7F]*$/.test(n);
+  const shown = ascii && /[()<>[\]:;@\\,."]/.test(n) ? `"${n.replace(/(["\\])/g, '\\$1')}"` : encodeHeaderValue(n);
+  return `${shown} <${addr}>`;
 }
 
 export function encodeAddressHeader(value: string): string {

@@ -20,7 +20,7 @@ export interface AccountConfig {
  * and Gmail shows a bare address (a spam-trust negative). Bad entries are skipped.
  */
 export function parseAccountNames(raw: string | undefined): Record<string, string> {
-  const names: Record<string, string> = {};
+  const names: Record<string, string> = Object.create(null);
   for (const entry of (raw ?? '').split(',')) {
     const i = entry.indexOf(':');
     if (i === -1) continue;

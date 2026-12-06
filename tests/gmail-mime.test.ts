@@ -324,6 +324,12 @@ describe('fromHeader', () => {
     expect(fromHeader('oba@joinkumba.com', '  ')).toBe('oba@joinkumba.com');
   });
 
+  it('quotes an ASCII name with specials and drops CR/LF', () => {
+    expect(fromHeader('a@b.com', 'Obafemi O. Ajayi')).toBe('"Obafemi O. Ajayi" <a@b.com>');
+    expect(fromHeader('a@b.com', 'Ajayi, Oba')).toBe('"Ajayi, Oba" <a@b.com>');
+    expect(fromHeader('a@b.com', 'Oba\r\nBcc: x@y.com')).toBe('"ObaBcc: x@y.com" <a@b.com>');
+  });
+
   it('encodes a non-ASCII name', () => {
     expect(fromHeader('a@b.com', 'Zoë')).toMatch(/^=\?utf-8\?B\?[A-Za-z0-9+/=]+\?= <a@b\.com>$/);
   });
