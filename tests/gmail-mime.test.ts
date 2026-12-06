@@ -7,6 +7,7 @@ import {
   plainToHtml,
   isRfcMessageId,
   buildReplyHeaders,
+  fromHeader,
 } from '../src/tools/gmail-mime.js';
 
 describe('encodeHeaderValue', () => {
@@ -310,5 +311,20 @@ describe('buildReplyHeaders', () => {
   });
   it('appends the parent id to the parent references', () => {
     expect(buildReplyHeaders('<b@x.com>', '<a@x.com>')).toEqual({ inReplyTo: '<b@x.com>', references: '<a@x.com> <b@x.com>' });
+  });
+});
+
+describe('fromHeader', () => {
+  it('puts the display name in front of the address', () => {
+    expect(fromHeader('oba@joinkumba.com', 'Obafemi Ajayi')).toBe('Obafemi Ajayi <oba@joinkumba.com>');
+  });
+
+  it('falls back to the bare address with no name', () => {
+    expect(fromHeader('oba@joinkumba.com')).toBe('oba@joinkumba.com');
+    expect(fromHeader('oba@joinkumba.com', '  ')).toBe('oba@joinkumba.com');
+  });
+
+  it('encodes a non-ASCII name', () => {
+    expect(fromHeader('a@b.com', 'Zoë')).toMatch(/^=\?utf-8\?B\?[A-Za-z0-9+/=]+\?= <a@b\.com>$/);
   });
 });

@@ -9,7 +9,26 @@ const tokenDir = path.resolve(__dirname, '..', 'tokens');
 
 export interface AccountConfig {
   email: string;
+  /** Display name for the From header (GOOGLE_ACCOUNT_NAMES); unset = bare address. */
+  name?: string;
   tokenPath: string;
+}
+
+/**
+ * Parse GOOGLE_ACCOUNT_NAMES: "alias1:Display Name,alias2:Other Name".
+ * Scripts sending through the API get no name unless the From header carries one,
+ * and Gmail shows a bare address (a spam-trust negative). Bad entries are skipped.
+ */
+export function parseAccountNames(raw: string | undefined): Record<string, string> {
+  const names: Record<string, string> = {};
+  for (const entry of (raw ?? '').split(',')) {
+    const i = entry.indexOf(':');
+    if (i === -1) continue;
+    const alias = entry.slice(0, i).trim();
+    const name = entry.slice(i + 1).trim();
+    if (alias && name) names[alias] = name;
+  }
+  return names;
 }
 
 /**
@@ -28,6 +47,7 @@ function parseAccounts(): { aliases: [string, ...string[]]; configs: Record<stri
 
   const configs: Record<string, AccountConfig> = {};
   const aliases: string[] = [];
+  const names = parseAccountNames(process.env.GOOGLE_ACCOUNT_NAMES);
 
   for (const entry of raw.split(',')) {
     const trimmed = entry.trim();
@@ -60,6 +80,7 @@ function parseAccounts(): { aliases: [string, ...string[]]; configs: Record<stri
     aliases.push(alias);
     configs[alias] = {
       email,
+      ...(names[alias] ? { name: names[alias] } : {}),
       tokenPath: path.join(tokenDir, alias, 'token.json'),
     };
   }

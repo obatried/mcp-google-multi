@@ -40,6 +40,12 @@ export function encodeHeaderValue(value: string): string {
  * Encode an address-list header (To/Cc/Bcc/From). RFC 2047 forbids
  * encoded-words inside the addr-spec, so only the display name is encoded.
  */
+/** From header value: "Name <addr>" when a display name is set, else the bare address. */
+export function fromHeader(email: string, name?: string): string {
+  const n = (name ?? '').trim();
+  return n ? encodeAddressHeader(`${n} <${email}>`) : email;
+}
+
 export function encodeAddressHeader(value: string): string {
   if (value === '') return '';
   return value.split(',').map((part) => {

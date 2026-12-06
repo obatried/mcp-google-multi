@@ -5,7 +5,7 @@ import { ACCOUNTS } from '../accounts.js';
 import type { Account } from '../accounts.js';
 import { getClient } from '../client.js';
 import { handleGoogleApiError } from './_errors.js';
-import { buildMultipartAlternative, buildReplyHeaders, encodeAddressHeader, encodeHeaderValue, isRfcMessageId, plainToHtml } from './gmail-mime.js';
+import { buildMultipartAlternative, buildReplyHeaders, encodeAddressHeader, encodeHeaderValue, fromHeader, isRfcMessageId, plainToHtml } from './gmail-mime.js';
 import type { GmailMessageHeader, GmailMessageFull, GmailAttachment } from '../types.js';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -219,7 +219,7 @@ export function registerGmailTools(server: McpServer): void {
         const config = (await import('../accounts.js')).ACCOUNT_CONFIG[account as Account];
 
         const headers = [
-          `From: ${encodeAddressHeader(config.email)}`,
+          `From: ${fromHeader(config.email, config.name)}`,
           `To: ${encodeAddressHeader(to)}`,
           `Subject: ${encodeHeaderValue(subject)}`,
           'MIME-Version: 1.0',
@@ -338,7 +338,7 @@ export function registerGmailTools(server: McpServer): void {
         const config = (await import('../accounts.js')).ACCOUNT_CONFIG[account as Account];
 
         const headers = [
-          `From: ${encodeAddressHeader(config.email)}`,
+          `From: ${fromHeader(config.email, config.name)}`,
           `To: ${encodeAddressHeader(to)}`,
           `Subject: ${encodeHeaderValue(subject)}`,
           'MIME-Version: 1.0',
